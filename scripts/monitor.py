@@ -1,4 +1,5 @@
-import re, json, urllib.request, datetime, pathlib, sys
+import re, json, urllib.request, datetime, pathlib, sys, os, time
+from concurrent.futures import ThreadPoolExecutor
 from bs4 import BeautifulSoup
 UTC=datetime.timezone.utc
 URL="https://t.me/s/escapefromtarkovEN"
@@ -36,16 +37,82 @@ def test():
     assert not list(parse(fixture(base),now+datetime.timedelta(days=4)))
     assert not list(parse(fixture("Technical update<br>EXAMPLECODE"),now))
     print("4 tests passed")
+def request(url, headers=None):
+    for attempt in range(2):
+        try:
+            req=urllib.request.Request(url,headers={"User-Agent":"TarkovPromoTracker/1.1",**(headers or {})})
+            with urllib.request.urlopen(req,timeout=12) as response:
+                return response.read(4000000)
+        except Exception:
+            if attempt: raise
+            time.sleep(1)
+
+def extract_post(body, stamp, source, now):
+    # Reuse the conservative parser; preserve the actual source URL.
+    from html import escape
+    html='<div class="tgme_widget_message" data-post="escapefromtarkovEN/1"><time datetime="'+escape(stamp,quote=True)+'"></time><div class="tgme_widget_message_text">'+escape(body).replace("\n","<br>")+'</div></div>'
+    for row in parse(html,now):
+        row["source"]=source
+        yield row
+
+def collect(name, kind, target, now):
+    rows=[]
+    if kind=="telegram":
+        html=request(target)
+        if not BeautifulSoup(html,"html.parser").select(".tgme_widget_message"): raise ValueError("No posts")
+        rows=list(parse(html,now))
+    elif kind=="x":
+        token=os.getenv("X_BEARER_TOKEN")
+        if not token: return [],"要API設定"
+        from urllib.parse import urlencode
+        headers={"Authorization":"Bearer "+token}
+        user=json.loads(request("https://api.x.com/2/users/by/username/"+target,headers))["data"]["id"]
+        query=urlencode({"tweet.fields":"created_at","max_results":10,"exclude":"retweets,replies"})
+        posts=json.loads(request("https://api.x.com/2/users/"+user+"/tweets?"+query,headers))
+        if posts.get("errors"): raise ValueError("API error")
+        for post in posts.get("data",[]):
+            rows.extend(extract_post(post["text"],post["created_at"],"https://x.com/"+target+"/status/"+post["id"],now))
+    elif kind=="discord":
+        token=os.getenv("DISCORD_BOT_TOKEN")
+        if not token or not target: return [],"要Bot権限・チャンネル設定"
+        posts=json.loads(request("https://discord.com/api/v10/channels/"+target+"/messages?limit=50",{"Authorization":"Bot "+token}))
+        if not isinstance(posts,list): raise ValueError("API error")
+        # Only explicitly allowlisted announcement authors may publish codes.
+        authors=set(os.getenv("DISCORD_TRUSTED_AUTHOR_IDS","").split(","))-{""}
+        if not authors: return [],"要公式投稿者ID設定"
+        for post in posts:
+            if post.get("author",{}).get("id") in authors:
+                rows.extend(extract_post(post["content"],post["timestamp"],"https://discord.com/channels/"+os.getenv("DISCORD_GUILD_ID","@me")+"/"+target+"/"+post["id"],now))
+    elif kind=="website":
+        soup=BeautifulSoup(request(target),"html.parser")
+        if not soup.get_text(strip=True): raise ValueError("Empty page")
+        # No automatic registration without a dated, attributable announcement.
+        return [],"公開ページ取得・コード自動判定未対応"
+    elif kind=="twitch":
+        return [],"要配信チャット接続設定"
+    else:
+        return [],"要公認配信者リスト設定"
+    return rows,"取得成功"
+
 def main():
     now=datetime.datetime.now(UTC)
-    req=urllib.request.Request(URL,headers={"User-Agent":"TarkovPromoTracker/1.0"})
-    with urllib.request.urlopen(req,timeout=30) as response: html=response.read()
-    if not BeautifulSoup(html,"html.parser").select(".tgme_widget_message"): raise RuntimeError("No Telegram posts retrieved")
+    sources=[("Nikita公式X","x","nikgeneburn"),("タルコフ公式X","x","tarkov"),("BSG公式X","x","bstategames"),("Arena公式X","x","tarkovarena"),("公式Telegram","telegram",URL),("公式Discord","discord",os.getenv("DISCORD_CHANNEL_ID","")),("公式Twitch","twitch","battlestategames"),("公式サイト","website","https://www.escapefromtarkov.com/"),("公認ストリーマー","streamer","")]
+    def run(item):
+        name,kind,target=item
+        try:
+            rows,status=collect(name,kind,target,now)
+        except Exception as exc:
+            rows,status=[], "取得失敗 ("+type(exc).__name__+")"
+        return rows,dict(name=name,status=status,checked=now.isoformat(),count=len(rows))
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        results=list(pool.map(run,sources))
+    rows=sorted([row for group,_ in results for row in group],key=lambda r:not r["limited"])
+    pathlib.Path("monitor-status.json").write_text(json.dumps({"sources":[status for _,status in results]},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     p=pathlib.Path("codes.json")
     data=json.loads(p.read_text(encoding="utf-8"))
     known={x["code"].upper() for x in data["codes"]}
     added=0
-    for row in parse(html,now):
+    for row in rows:
         if row["code"] not in known:
             data["codes"].append(row); known.add(row["code"]); added+=1
     if added: p.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
