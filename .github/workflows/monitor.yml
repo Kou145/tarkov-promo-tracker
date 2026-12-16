@@ -28,6 +28,8 @@ jobs:
       - run: python scripts/monitor.py --test
       - run: python scripts/monitor.py
         env:
+          # Billing is opt-in. Leave X_API_ENABLED unset until budget is approved.
+          X_API_ENABLED: ${{ vars.X_API_ENABLED }}
           X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ vars.DISCORD_CHANNEL_ID }}
