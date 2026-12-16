@@ -3,28 +3,39 @@ from concurrent.futures import ThreadPoolExecutor
 from bs4 import BeautifulSoup
 UTC=datetime.timezone.utc
 URL="https://t.me/s/escapefromtarkovEN"
-def parse(html, now):
+TELEGRAM_CHANNELS={"escapefromtarkoven","escapefromtarkovru","escapefromtarkovarena"}
+PROMO_RE=r"promo\s*code|промокод"
+AD_RE=r"GearUP|discount|coupon|partner|giveaway|скидк|купон|партн[её]р|розыгрыш"
+def parse(html, now, channel="escapefromtarkovEN"):
+    if channel.lower() not in TELEGRAM_CHANNELS: raise ValueError("Untrusted Telegram channel")
     soup=BeautifulSoup(html,"html.parser")
     for post in soup.select(".tgme_widget_message"):
         body=post.select_one(".tgme_widget_message_text")
         stamp=post.select_one("time[datetime]")
         ident=post.get("data-post","")
-        if not body or not stamp or not re.fullmatch(r"escapefromtarkovEN/\d+",ident,re.I): continue
+        if not body or not stamp or not re.fullmatch(re.escape(channel)+r"/\d+",ident,re.I): continue
         t=body.get_text("\n",strip=True)
-        if not re.search(r"promo\s*code",t,re.I) or re.search(r"GearUP|discount|coupon|partner|giveaway",t,re.I): continue
-        if not re.search(r"launcher|in.game|profile page|all players|Tarcoin|escapefromtarkov\.com",t,re.I): continue
-        limited=bool(re.search(r"limited to [\d,.]+ activations|first [\d,.]+ (?:players|users|activations)|first.come.first.served",t,re.I))
-        if not limited and re.search(r"limited|first \d|activation limit",t,re.I): continue
+        if not re.search(PROMO_RE,t,re.I) or re.search(AD_RE,t,re.I): continue
+        if not re.search(r"launcher|in.game|profile page|all players|Tarcoin|escapefromtarkov\.com|tarkov\.com|лаунчер|в игре|личн\w* кабинет|активир\w*|таркоин",t,re.I): continue
+        limited=bool(re.search(r"limited to [\d,.]+ activations|first [\d,.]+ (?:players|users|activations)|first.come.first.served|первых?\s+[\d ,.]+\s+(?:игрок|пользовател|активац)|первым\s+[\d ,.]+\s+(?:игрок|пользовател)|(?:ограничен\w*|лимит)\s+(?:до\s+)?[\d ,.]+\s+активац",t,re.I))
+        if not limited and re.search(r"limited|first \d|activation limit|ограничен|лимит|первых?\s+\d|первым\s+\d",t,re.I): continue
         issued=datetime.datetime.fromisoformat(stamp["datetime"].replace("Z","+00:00"))
         if not datetime.timedelta(0)<=now-issued<datetime.timedelta(hours=72): continue
         candidates=set(re.findall(r"(?m)^\s*([A-Z0-9][A-Z0-9-]{5,39})\s*$",t))
         candidates.update(x.get_text(strip=True) for x in body.select("code") if re.fullmatch(r"[A-Z0-9][A-Z0-9-]{5,39}",x.get_text(strip=True)))
+        candidates.update(re.findall(r"(?im:promo\s*code|промокод)\s*[:：–—-]\s*([A-Z0-9][A-Z0-9-]{5,39})\b",t))
         if len(candidates)!=1: continue
         code=candidates.pop()
         if code in {"TARKOV","ESCAPEFROMTARKOV","TARKOVARENA","TWITCH","DISCORD","TELEGRAM"}: continue
-        modes=["Arena"] if re.search(r"arena.only|only (?:in|for) arena",t,re.I) else ["PvE"] if re.search(r"pve.only|only (?:in|for) pve",t,re.I) else ["PvP"] if re.search(r"pvp.only|only (?:in|for) pvp",t,re.I) else ["EFT"] if "#EscapefromTarkov" in t or "all players" in t.lower() else []
+        arena_only=bool(re.search(r"arena.only|only (?:in|for) arena|только (?:для|в) arena|только (?:для|в) арен",t,re.I))
+        pve_only=bool(re.search(r"pve.only|only (?:in|for) pve|только (?:для|в) pve",t,re.I))
+        pvp_only=bool(re.search(r"pvp.only|only (?:in|for) pvp|только (?:для|в) pvp",t,re.I))
+        arena_tag=bool(re.search(r"#(?:TarkovArena|EscapefromTarkovArena)\b",t,re.I))
+        eft_tag=bool(re.search(r"#EscapefromTarkov\b",t,re.I))
+        if sum((arena_only,pve_only,pvp_only))>1: continue
+        modes=["Arena"] if arena_only else ["PvE"] if pve_only else ["PvP"] if pvp_only else ["Arena"] if channel.lower()=="escapefromtarkovarena" and arena_tag and not eft_tag else ["EFT"] if channel.lower()!="escapefromtarkovarena" and not arena_tag and (eft_tag or "all players" in t.lower() or "все игроки" in t.lower()) else []
         if not modes: continue
-        reward=re.search(r"get ([\d,]+ Tarcoin)",t,re.I)
+        reward=re.search(r"(?:get|получите) ([\d,]+ (?:Tarcoin|таркоин\w*))",t,re.I)
         yield dict(code=code,modes=modes,limited=limited,issued=issued.isoformat(),reward=reward.group(1) if reward else "未確認",expiry="",valid="未確認",updated=now.date().isoformat(),source="https://t.me/"+ident)
 def test():
     now=datetime.datetime(2026,12,15,tzinfo=UTC)
@@ -51,14 +62,29 @@ def test():
         assert "pagination_token=next" in req.call_args.args[0]
         assert collect_x("tarkov",now,state)[1]=="取得成功"
         assert "since_id=10" in req.call_args.args[0] and req.call_count==4
-    print("Parser and X API guard/cursor tests passed")
+    # Distinct official channels and conservative Russian/Arena extraction, plus bounded backfill.
+    ru=fixture("Промокод: RUSSIACODE<br>Активируйте в лаунчере.<br>Лимит 100 активаций #EscapefromTarkov").replace("escapefromtarkovEN/123","escapefromtarkovRU/123")
+    assert list(parse(ru,now,"escapefromtarkovRU"))[0]["code"]=="RUSSIACODE"
+    assert not list(parse(ru,now))
+    arena=fixture("Promo code: ARENACODE<br>Redeem in the launcher. First 100 players. #TarkovArena").replace("escapefromtarkovEN/123","escapefromtarkovarena/123")
+    assert list(parse(arena,now,"escapefromtarkovarena"))[0]["modes"]==["Arena"]
+    older=fixture("Technical update").replace("2026-12-14T12:00:00+00:00","2026-12-10T12:00:00+00:00").replace("/123","/122")
+    stats={}
+    with patch(__name__+".request",side_effect=[fixture(base),older]) as req:
+        rows,status=collect_telegram(URL,now,stats)
+        assert status=="取得成功" and len(rows)==1 and stats["fetched_posts"]==2 and req.call_count==2
+    print("Parser, Telegram backfill, and X API guard/cursor tests passed")
 def request(url, headers=None):
     for attempt in range(2):
         try:
             req=urllib.request.Request(url,headers={"User-Agent":"TarkovPromoTracker/1.1",**(headers or {})})
             with urllib.request.urlopen(req,timeout=12) as response:
                 return response.read(4000000)
-        except Exception:
+        except urllib.error.HTTPError as exc:
+            # Respect access denial and server rate limits; do not retry these.
+            if attempt or exc.code<500: raise
+            time.sleep(1)
+        except (urllib.error.URLError,TimeoutError):
             if attempt: raise
             time.sleep(1)
 
@@ -122,12 +148,60 @@ def collect_x(target, now, state):
     state.pop("pending",None)
     return rows,"取得成功"
 
+def collect_telegram(target, now, state):
+    from urllib.parse import urlencode, urlsplit
+    parsed=urlsplit(target)
+    channel=parsed.path.rsplit("/",1)[-1]
+    if parsed.scheme!="https" or parsed.hostname!="t.me" or channel.lower() not in TELEGRAM_CHANNELS:
+        raise ValueError("Untrusted Telegram channel")
+    cutoff=now-datetime.timedelta(hours=72)
+    seen=set()
+    scanned=[]
+    candidates=[]
+    media_only=0
+    rows=[]
+    before=None
+    covered=False
+    for page in range(3):
+        url=target if before is None else target+"?"+urlencode({"before":before})
+        soup=BeautifulSoup(request(url),"html.parser")
+        entries=[]
+        for post in soup.select(".tgme_widget_message"):
+            ident=post.get("data-post","")
+            stamp=post.select_one("time[datetime]")
+            if not stamp or not re.fullmatch(re.escape(channel)+r"/\d+",ident,re.I): continue
+            date=datetime.datetime.fromisoformat(stamp["datetime"].replace("Z","+00:00"))
+            if date.tzinfo is None or date>now: continue
+            entries.append((int(ident.rsplit("/",1)[-1]),ident,date,post))
+        if not entries:
+            if page==0: raise ValueError("No dated posts")
+            break
+        ids=[e[0] for e in entries]
+        if before is not None and min(ids)>=before: break
+        for pid,ident,date,post in entries:
+            if pid in seen: continue
+            seen.add(pid)
+            scanned.append(date)
+            if date<cutoff: continue
+            body=post.select_one(".tgme_widget_message_text")
+            if not body:
+                media_only+=1
+                continue
+            parsed_rows=list(parse(str(post),now,channel))
+            rows.extend(parsed_rows)
+            if not parsed_rows and re.search(PROMO_RE,body.get_text(" ",strip=True),re.I) and not re.search(AD_RE,body.get_text(" ",strip=True),re.I):
+                candidates.append("https://t.me/"+ident)
+        if min(e[2] for e in entries)<=cutoff:
+            covered=True
+            break
+        before=min(ids)
+    state.update(fetched_posts=len(seen),coverage_from=min(scanned).isoformat(),coverage_to=max(scanned).isoformat(),text_window_complete=covered,unreviewed_candidate_urls=candidates[:20],candidate_count=len(candidates),media_only_posts=media_only)
+    return rows,"取得成功" if covered else "一部取得・72時間分の範囲未確認"
+
 def collect(name, kind, target, now, state=None):
     rows=[]
     if kind=="telegram":
-        html=request(target)
-        if not BeautifulSoup(html,"html.parser").select(".tgme_widget_message"): raise ValueError("No posts")
-        rows=list(parse(html,now))
+        return collect_telegram(target,now,state if state is not None else {})
     elif kind=="x":
         return collect_x(target, now, state if state is not None else {})
     elif kind=="discord":
@@ -154,14 +228,14 @@ def collect(name, kind, target, now, state=None):
 
 def main():
     now=datetime.datetime.now(UTC)
-    sources=[("Nikita公式X","x","nikgeneburn"),("タルコフ公式X","x","tarkov"),("BSG公式X","x","bstategames"),("Arena公式X","x","tarkovarena"),("公式Telegram","telegram",URL),("公式Discord","discord",os.getenv("DISCORD_CHANNEL_ID","")),("公式Twitch","twitch","battlestategames"),("公式サイト","website","https://www.escapefromtarkov.com/"),("公認ストリーマー","streamer","")]
+    sources=[("Nikita公式X","x","nikgeneburn"),("タルコフ公式X","x","tarkov"),("BSG公式X","x","bstategames"),("Arena公式X","x","tarkovarena"),("公式Telegram","telegram",URL),("公式Telegram ロシア語","telegram","https://t.me/s/escapefromtarkovRU"),("Arena公式Telegram","telegram","https://t.me/s/escapefromtarkovarena"),("公式Discord","discord",os.getenv("DISCORD_CHANNEL_ID","")),("公式Twitch","twitch","battlestategames"),("公式サイト","website","https://www.escapefromtarkov.com/"),("公認ストリーマー","streamer","")]
     status_path=pathlib.Path("monitor-status.json")
     previous=json.loads(status_path.read_text(encoding="utf-8")) if status_path.exists() else {"sources":[]}
     previous_sources={item["name"]:item for item in previous.get("sources",[])}
     x_state=previous.get("x_state",{})
     def run(item):
         name,kind,target=item
-        state=x_state.setdefault(target,{}) if kind=="x" else None
+        state=x_state.setdefault(target,{}) if kind=="x" else {} if kind=="telegram" else None
         if state is not None: state.pop("fetched_posts",None)
         try:
             rows,status=collect(name,kind,target,now,state)
@@ -174,6 +248,7 @@ def main():
         if not last_success and old.get("status")=="取得成功": last_success=old.get("checked")
         record=dict(name=name,status=status,checked=now.isoformat(),count=len(rows),last_success=last_success)
         if state is not None and "fetched_posts" in state: record["fetched_posts"]=state["fetched_posts"]
+        if kind=="telegram" and state: record.update(state)
         return rows,record
     with ThreadPoolExecutor(max_workers=5) as pool:
         results=list(pool.map(run,sources))
