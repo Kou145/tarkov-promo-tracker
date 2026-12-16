@@ -102,7 +102,22 @@ def test():
         stats={}
         rows,status=collect_twitch("battlestategames",now,stats)
         assert not rows and "オフライン" in status and not stats["stream_live"] and stats["api_fetch_ok"]
-    print("Parser, Telegram backfill, X API guard/cursor, Discord relay, and Twitch metadata tests passed")
+    # Event-streamer mentions are leads only, never automatic registrations.
+    with patch.dict(os.environ,{},clear=True):
+        assert collect_streamers(now,{})==([],"要Twitch API設定")
+    def mock_streamer_api(resource,params,*_):
+        if resource=="users": return {"data":[{"login":"walker","id":"100"},{"login":"huntpremier","id":"200"}]}
+        if resource=="streams": return {"data":[{"user_id":"100","type":"live","game_name":"Escape from Tarkov: Arena","title":"Promo code alert","started_at":now.isoformat()}]}
+        if resource=="videos":
+            uid=params["user_id"]
+            return {"data":[{"id":uid,"user_id":uid,"published_at":now.isoformat(),"title":"Tarkov promo code" if uid=="100" else "Another game's promo code","description":""}],"pagination":{}}
+        raise AssertionError(resource)
+    with patch.dict(os.environ,{"TWITCH_CLIENT_ID":"test","TWITCH_CLIENT_SECRET":"test"},clear=True),patch.dict(STREAMER_WATCHLIST,{"walker":("test","https://t.me/escapefromtarkovEN/6971"),"huntpremier":("test","https://t.me/escapefromtarkovEN/6971"),"missing":("test","https://t.me/escapefromtarkovEN/6971")},clear=True),patch(__name__+".twitch_app_token",return_value="mock-token"),patch(__name__+".twitch_get",side_effect=mock_streamer_api):
+        stats={}
+        rows,status=collect_streamers(now,stats)
+        assert not rows and "一部取得" in status and stats["channel_count"]==2 and stats["tarkov_live_count"]==1 and stats["candidate_count"]==2
+        assert stats["api_fetch_ok"] and not stats["chat_checked"] and not stats["video_content_checked"]
+    print("Parser, Telegram backfill, X API guard/cursor, Discord relay, Twitch metadata, and streamer tests passed")
 def request(url, headers=None):
     for attempt in range(2):
         try:
@@ -383,6 +398,82 @@ def collect_twitch(target, now, state):
     state.update(candidate_count=len(candidates),unreviewed_candidate_urls=candidates[:20])
     return [],"配信情報取得成功（"+label+"）・映像/チャット未確認"
 
+# These are channels explicitly linked or creators named in public BSG event
+# announcements, not proof of permanent partnership or code-issuing authority.
+STREAMER_WATCHLIST={
+    "walker":("公式告知で配信URLを案内","https://t.me/escapefromtarkovEN/6971"),
+    "huntpremier":("公式告知で配信URLを案内","https://t.me/escapefromtarkovEN/6971"),
+    "theburntpeanut":("公式告知で配信URLを案内","https://t.me/escapefromtarkovEN/6777"),
+    **{login:("公式イベント参加名掲載・Twitchアカウント名照合","https://t.me/escapefromtarkovEN/6777") for login in
+       ("hutchmf","heyyouvideogame","viibiin","gingy","lvndmark","shroud","pestily","stankrat","tigz")}
+}
+STREAMER_PROMO_RE=r"promo[\s-]*code|redeem[\s-]*code|промокод|プロモコード|引換コード|数量限定コード"
+TARKOV_CONTEXT_RE=r"tarkov|escapefromtarkov|タルコフ|тарков"
+
+def collect_streamers(now, state):
+    client_id=os.getenv("TWITCH_CLIENT_ID")
+    client_secret=os.getenv("TWITCH_CLIENT_SECRET")
+    if not client_id or not client_secret: return [],"要Twitch API設定"
+    state.update(video_content_checked=False,chat_checked=False,watchlist_size=len(STREAMER_WATCHLIST),
+                 watchlist_scope="公式イベント案内・参加者名に基づく限定リスト（恒常公認未確認）")
+    token=twitch_app_token(client_id,client_secret)
+    result=twitch_get("users",[("login",name) for name in STREAMER_WATCHLIST],client_id,token)["data"]
+    by_login={u["login"].lower():u["id"] for u in result if u.get("login","").lower() in STREAMER_WATCHLIST and re.fullmatch(r"\d+",u.get("id",""))}
+    if not by_login: raise ValueError("No configured Twitch channels found")
+    live=twitch_get("streams",[("user_id",uid) for uid in by_login.values()]+[("first",100)],client_id,token)["data"]
+    by_uid={s["user_id"]:s for s in live if s.get("user_id") in by_login.values() and s.get("type")=="live"}
+    if len(by_uid)!=len(live): raise ValueError("Unexpected streamer live data")
+    state["api_fetch_ok"]=True
+    cutoff=now-datetime.timedelta(hours=72)
+    def check(item):
+        login,basis=item
+        rec={"login":login,"url":"https://www.twitch.tv/"+login,"source":basis[1],"basis":basis[0]}
+        uid=by_login.get(login)
+        if not uid:
+            rec.update(status="アカウント未確認",stream_live=None,vod_metadata_complete=False)
+            return rec,[]
+        stream=by_uid.get(uid)
+        tarkov=bool(stream and (re.search(TARKOV_CONTEXT_RE,stream.get("game_name",""),re.I) or re.search(TARKOV_CONTEXT_RE,stream.get("title",""),re.I)))
+        rec.update(status="取得成功",stream_live=bool(stream),tarkov_live=tarkov)
+        candidates=[]
+        if tarkov:
+            rec.update(stream_title=stream.get("title",""),stream_started_at=stream.get("started_at"))
+            if re.search(STREAMER_PROMO_RE,stream.get("title",""),re.I):
+                candidates.append(rec["url"])
+        # Use public metadata only, in parallel with bounded per-channel queries.
+        try:
+            result=twitch_get("videos",{"user_id":uid,"first":10,"period":"week","sort":"time","type":"all"},client_id,token)
+            dates=[]
+            recent=0
+            for v in result["data"]:
+                if v.get("user_id")!=uid or not re.fullmatch(r"\d+",v.get("id","")) or not v.get("published_at"): continue
+                date=datetime.datetime.fromisoformat(v["published_at"].replace("Z","+00:00"))
+                if date>now: continue
+                dates.append(date)
+                if date<cutoff: continue
+                recent+=1
+                body=(v.get("title") or "")+"\n"+(v.get("description") or "")
+                if re.search(TARKOV_CONTEXT_RE,body,re.I) and re.search(STREAMER_PROMO_RE,body,re.I):
+                    candidates.append("https://www.twitch.tv/videos/"+v["id"])
+            complete=not result.get("pagination",{}).get("cursor") or bool(dates and min(dates)<=cutoff)
+            rec.update(vod_metadata_count=recent,vod_metadata_complete=complete)
+            if not complete: rec["status"]="一部取得・VOD範囲未確認"
+        except urllib.error.HTTPError as exc:
+            rec.update(status="配信情報取得・VOD失敗",vod_error="HTTP "+str(exc.code),vod_metadata_complete=False)
+        except Exception as exc:
+            rec.update(status="配信情報取得・VOD失敗",vod_error=type(exc).__name__,vod_metadata_complete=False)
+        return rec,candidates
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        checked=list(pool.map(check,STREAMER_WATCHLIST.items()))
+    channels=[r for r,_ in checked]
+    candidates=list(dict.fromkeys(url for _,group in checked for url in group))
+    complete=all(c.get("vod_metadata_complete") for c in channels)
+    state.update(channels=channels,channel_count=len(by_login),live_count=sum(bool(c.get("stream_live")) for c in channels),
+                 tarkov_live_count=sum(bool(c.get("tarkov_live")) for c in channels),
+                 metadata_window_complete=complete,candidate_count=len(candidates),unreviewed_candidate_urls=candidates[:30])
+    # Third-party mentions are leads, never verified codes or official statements.
+    return [],("配信情報取得成功" if complete else "一部取得・アカウント/VOD範囲未確認")+"（公式イベント関連）・映像/チャット未確認"
+
 def collect(name, kind, target, now, state=None):
     rows=[]
     if kind=="telegram":
@@ -398,8 +489,10 @@ def collect(name, kind, target, now, state=None):
         return [],"公開ページ取得・コード自動判定未対応"
     elif kind=="twitch":
         return collect_twitch(target,now,state if state is not None else {})
+    elif kind=="streamer":
+        return collect_streamers(now,state if state is not None else {})
     else:
-        return [],"要公認配信者リスト設定"
+        return [],"要監視元設定"
     return rows,"取得成功"
 
 def main():
@@ -411,7 +504,7 @@ def main():
     x_state=previous.get("x_state",{})
     def run(item):
         name,kind,target=item
-        state=x_state.setdefault(target,{}) if kind=="x" else {} if kind in {"telegram","discord","twitch"} else None
+        state=x_state.setdefault(target,{}) if kind=="x" else {} if kind in {"telegram","discord","twitch","streamer"} else None
         if state is not None: state.pop("fetched_posts",None)
         try:
             rows,status=collect(name,kind,target,now,state)
@@ -420,11 +513,11 @@ def main():
         except Exception as exc:
             rows,status=[], "取得失敗 ("+type(exc).__name__+")"
         old=previous_sources.get(name,{})
-        last_success=now.isoformat() if status=="取得成功" or kind in {"discord","twitch"} and state.get("api_fetch_ok") else old.get("last_success")
+        last_success=now.isoformat() if status=="取得成功" or kind in {"discord","twitch","streamer"} and state.get("api_fetch_ok") else old.get("last_success")
         if not last_success and old.get("status")=="取得成功": last_success=old.get("checked")
         record=dict(name=name,status=status,checked=now.isoformat(),count=len(rows),last_success=last_success)
         if state is not None and "fetched_posts" in state: record["fetched_posts"]=state["fetched_posts"]
-        if kind in {"telegram","discord","twitch"} and state: record.update(state)
+        if kind in {"telegram","discord","twitch","streamer"} and state: record.update(state)
         return rows,record
     with ThreadPoolExecutor(max_workers=5) as pool:
         results=list(pool.map(run,sources))
