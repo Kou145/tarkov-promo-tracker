@@ -35,6 +35,8 @@ jobs:
           DISCORD_CHANNEL_ID: ${{ vars.DISCORD_CHANNEL_ID }}
           DISCORD_GUILD_ID: ${{ vars.DISCORD_GUILD_ID }}
           DISCORD_TRUSTED_CHANNEL_IDS: ${{ vars.DISCORD_TRUSTED_CHANNEL_IDS }}
+          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
       - name: Publish changed codes
         run: |
           git add codes.json monitor-status.json
