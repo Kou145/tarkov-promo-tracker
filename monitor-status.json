@@ -3,37 +3,37 @@
     {
       "name": "Nikita公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "タルコフ公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "BSG公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "Arena公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "公式Telegram",
       "status": "取得成功",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
-      "last_success": "2026-12-16T09:59:19.467452+00:00",
+      "last_success": "2026-12-16T10:06:23.046414+00:00",
       "fetched_posts": 20,
       "coverage_from": "2026-12-04T18:31:04+00:00",
       "coverage_to": "2026-12-15T12:00:40+00:00",
@@ -45,9 +45,9 @@
     {
       "name": "公式Telegram ロシア語",
       "status": "取得成功",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
-      "last_success": "2026-12-16T09:59:19.467452+00:00",
+      "last_success": "2026-12-16T10:06:23.046414+00:00",
       "fetched_posts": 20,
       "coverage_from": "2026-12-02T11:30:01+00:00",
       "coverage_to": "2026-12-15T12:00:35+00:00",
@@ -59,9 +59,9 @@
     {
       "name": "Arena公式Telegram",
       "status": "取得成功",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
-      "last_success": "2026-12-16T09:59:19.467452+00:00",
+      "last_success": "2026-12-16T10:06:23.046414+00:00",
       "fetched_posts": 19,
       "coverage_from": "2026-11-18T15:43:12+00:00",
       "coverage_to": "2026-12-14T19:08:56+00:00",
@@ -73,9 +73,9 @@
     {
       "name": "公式Discord",
       "status": "接続成功・公式転送未確認",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
-      "last_success": "2026-12-16T09:59:19.467452+00:00",
+      "last_success": "2026-12-16T10:06:23.046414+00:00",
       "fetched_posts": 0,
       "api_fetch_ok": true,
       "relay_messages_scanned": 5,
@@ -88,9 +88,9 @@
     {
       "name": "公式Twitch",
       "status": "配信情報取得成功（オフライン）・映像/チャット未確認",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
-      "last_success": "2026-12-16T09:59:19.467452+00:00",
+      "last_success": "2026-12-16T10:06:23.046414+00:00",
       "video_content_checked": false,
       "chat_checked": false,
       "api_fetch_ok": true,
@@ -104,16 +104,161 @@
     {
       "name": "公式サイト",
       "status": "取得失敗 (HTTP 403)",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "公認ストリーマー",
-      "status": "要公認配信者リスト設定",
-      "checked": "2026-12-16T09:59:19.467452+00:00",
+      "status": "配信情報取得成功（公式イベント関連）・映像/チャット未確認",
+      "checked": "2026-12-16T10:06:23.046414+00:00",
       "count": 0,
-      "last_success": null
+      "last_success": "2026-12-16T10:06:23.046414+00:00",
+      "video_content_checked": false,
+      "chat_checked": false,
+      "watchlist_size": 12,
+      "watchlist_scope": "公式イベント案内・参加者名に基づく限定リスト（恒常公認未確認）",
+      "api_fetch_ok": true,
+      "channels": [
+        {
+          "login": "walker",
+          "url": "https://www.twitch.tv/walker",
+          "source": "https://t.me/escapefromtarkovEN/6971",
+          "basis": "公式告知で配信URLを案内",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 3,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "huntpremier",
+          "url": "https://www.twitch.tv/huntpremier",
+          "source": "https://t.me/escapefromtarkovEN/6971",
+          "basis": "公式告知で配信URLを案内",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 0,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "theburntpeanut",
+          "url": "https://www.twitch.tv/theburntpeanut",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式告知で配信URLを案内",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 2,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "hutchmf",
+          "url": "https://www.twitch.tv/hutchmf",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 3,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "heyyouvideogame",
+          "url": "https://www.twitch.tv/heyyouvideogame",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 4,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "viibiin",
+          "url": "https://www.twitch.tv/viibiin",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 1,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "gingy",
+          "url": "https://www.twitch.tv/gingy",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 1,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "lvndmark",
+          "url": "https://www.twitch.tv/lvndmark",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 4,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "shroud",
+          "url": "https://www.twitch.tv/shroud",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 1,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "pestily",
+          "url": "https://www.twitch.tv/pestily",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": true,
+          "tarkov_live": false,
+          "vod_metadata_count": 4,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "stankrat",
+          "url": "https://www.twitch.tv/stankrat",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 2,
+          "vod_metadata_complete": true
+        },
+        {
+          "login": "tigz",
+          "url": "https://www.twitch.tv/tigz",
+          "source": "https://t.me/escapefromtarkovEN/6777",
+          "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
+          "status": "取得成功",
+          "stream_live": false,
+          "tarkov_live": false,
+          "vod_metadata_count": 1,
+          "vod_metadata_complete": true
+        }
+      ],
+      "channel_count": 12,
+      "live_count": 1,
+      "tarkov_live_count": 0,
+      "metadata_window_complete": true,
+      "candidate_count": 0,
+      "unreviewed_candidate_urls": []
     }
   ],
   "x_state": {
