@@ -73,7 +73,24 @@ def test():
     with patch(__name__+".request",side_effect=[fixture(base),older]) as req:
         rows,status=collect_telegram(URL,now,stats)
         assert status=="取得成功" and len(rows)==1 and stats["fetched_posts"]==2 and req.call_count==2
-    print("Parser, Telegram backfill, and X API guard/cursor tests passed")
+    # Discord relay: only allowlisted platform crossposts, never member messages.
+    def snowflake(dt): return str((int(dt.timestamp()*1000)-1420070400000)<<22)
+    gid="1580000000000000001"; cid="1580000000000000002"; origin="1580000000000000003"
+    original=snowflake(now-datetime.timedelta(hours=1))
+    message={"id":snowflake(now-datetime.timedelta(minutes=5)),"timestamp":(now-datetime.timedelta(minutes=5)).isoformat(),"flags":2,"webhook_id":"1580000000000000004","message_reference":{"guild_id":gid,"channel_id":origin,"message_id":original},"content":"Promo code: DISCORDCODE\nRedeem in the launcher. First 100 players. #EscapefromTarkov"}
+    fake={**message,"id":str(int(message["id"])+1),"flags":0}
+    untrusted={**message,"id":str(int(message["id"])+2),"message_reference":{**message["message_reference"],"channel_id":"1580000000000000009"}}
+    deleted={**message,"id":str(int(message["id"])+3),"flags":10}
+    env={"DISCORD_BOT_TOKEN":"test","DISCORD_GUILD_ID":gid,"DISCORD_TRUSTED_CHANNEL_IDS":origin}
+    with patch.dict(os.environ,env,clear=True),patch(__name__+".request",side_effect=[json.dumps({"id":cid,"guild_id":gid}),json.dumps([message,fake,untrusted,deleted])]):
+        stats={}
+        rows,status=collect_discord(cid,now,stats)
+        assert status=="取得成功・公式転送分のみ" and len(rows)==1 and rows[0]["code"]=="DISCORDCODE"
+        assert rows[0]["source"].endswith("/"+origin+"/"+original) and stats["fetched_posts"]==1 and not stats["text_window_complete"]
+    with patch.dict(os.environ,{"DISCORD_BOT_TOKEN":"test","DISCORD_GUILD_ID":gid},clear=True),patch(__name__+".request",side_effect=[json.dumps({"id":cid,"guild_id":gid}),"[]"]):
+        stats={}
+        assert collect_discord(cid,now,stats)==([],"接続成功・公式転送元ID設定待ち") and stats["api_fetch_ok"]
+    print("Parser, Telegram backfill, X API guard/cursor, and Discord relay tests passed")
 def request(url, headers=None):
     for attempt in range(2):
         try:
@@ -198,6 +215,92 @@ def collect_telegram(target, now, state):
     state.update(fetched_posts=len(seen),coverage_from=min(scanned).isoformat(),coverage_to=max(scanned).isoformat(),text_window_complete=covered,unreviewed_candidate_urls=candidates[:20],candidate_count=len(candidates),media_only_posts=media_only)
     return rows,"取得成功" if covered else "一部取得・72時間分の範囲未確認"
 
+def collect_discord(target, now, state):
+    # Read-only bot access to the owner's relay channel. Accept only verified
+    # Discord Channel Following crossposts from explicitly approved source channels.
+    from urllib.parse import urlencode
+    token=os.getenv("DISCORD_BOT_TOKEN")
+    guild=os.getenv("DISCORD_GUILD_ID")
+    if not token or not target or not guild:
+        return [],"要Bot権限・チャンネル設定"
+    if not all(re.fullmatch(r"\d{17,20}",x) for x in (target,guild)):
+        raise ValueError("Invalid Discord ID")
+    approved={x.strip() for x in os.getenv("DISCORD_TRUSTED_CHANNEL_IDS","").split(",") if re.fullmatch(r"\d{17,20}",x.strip())}
+    headers={"Authorization":"Bot "+token}
+    endpoint="https://discord.com/api/v10/channels/"+target
+    channel=json.loads(request(endpoint,headers))
+    if channel.get("id")!=target or channel.get("guild_id")!=guild:
+        raise ValueError("Discord relay channel mismatch")
+    if not approved:
+        posts=json.loads(request(endpoint+"/messages?limit=1",headers))
+        if not isinstance(posts,list): raise ValueError("API error")
+        state["api_fetch_ok"]=True
+        return [],"接続成功・公式転送元ID設定待ち"
+    cutoff=now-datetime.timedelta(hours=72)
+    dates=[]
+    trusted_dates=[]
+    seen=set()
+    rows=[]
+    candidates=[]
+    media=0
+    trusted=0
+    before=None
+    complete=False
+    for _ in range(3):
+        params={"limit":100}
+        if before is not None: params["before"]=before
+        posts=json.loads(request(endpoint+"/messages?"+urlencode(params),headers))
+        if not isinstance(posts,list): raise ValueError("API error")
+        state["api_fetch_ok"]=True
+        if not posts:
+            complete=True
+            break
+        ids=[]
+        for post in posts:
+            pid=post["id"]
+            if not re.fullmatch(r"\d{17,20}",pid): raise ValueError("Invalid message ID")
+            ids.append(int(pid))
+            if pid in seen: continue
+            seen.add(pid)
+            received=datetime.datetime.fromisoformat(post["timestamp"].replace("Z","+00:00"))
+            dates.append(received)
+            if received<cutoff or received>now: continue
+            flags=post.get("flags",0)
+            ref=post.get("message_reference") or {}
+            source_channel=ref.get("channel_id","")
+            source_guild=ref.get("guild_id","")
+            source_message=ref.get("message_id","")
+            if not (flags & 2) or flags & 8 or not post.get("webhook_id"):
+                continue
+            if source_channel not in approved or source_channel==target or not all(re.fullmatch(r"\d{17,20}",x or "") for x in (source_guild,source_message)):
+                continue
+            # Original publication time from the original message's snowflake.
+            issued=datetime.datetime.fromtimestamp(((int(source_message)>>22)+1420070400000)/1000,UTC)
+            if not cutoff<=issued<=now: continue
+            trusted+=1
+            trusted_dates.append(issued)
+            source="https://discord.com/channels/"+source_guild+"/"+source_channel+"/"+source_message
+            body=post.get("content") or ""
+            found=list(extract_post(body,issued.isoformat(),source,now)) if body.strip() else []
+            rows.extend(found)
+            has_media=bool(post.get("attachments") or post.get("embeds"))
+            if has_media: media+=1
+            if not found and (has_media or not body.strip() or re.search(PROMO_RE,body,re.I) and not re.search(AD_RE,body,re.I)):
+                candidates.append(source)
+        if min(dates)<=cutoff or len(posts)<100:
+            complete=True
+            break
+        if before is not None and min(ids)>=int(before): break
+        before=str(min(ids))
+    state.update(fetched_posts=trusted,relay_messages_scanned=len(seen),relay_scan_complete=complete,
+                 text_window_complete=False,unreviewed_candidate_urls=candidates[:20],
+                 candidate_count=len(candidates),media_only_posts=media)
+    if trusted_dates:
+        state.update(coverage_from=min(trusted_dates).isoformat(),coverage_to=max(trusted_dates).isoformat())
+    if not complete: return rows,"一部取得・転送チャンネルの取得範囲未確認"
+    if not trusted: return rows,"接続成功・公式転送未確認"
+    return rows,"取得成功・公式転送分のみ"
+
 def collect(name, kind, target, now, state=None):
     rows=[]
     if kind=="telegram":
@@ -205,16 +308,7 @@ def collect(name, kind, target, now, state=None):
     elif kind=="x":
         return collect_x(target, now, state if state is not None else {})
     elif kind=="discord":
-        token=os.getenv("DISCORD_BOT_TOKEN")
-        if not token or not target: return [],"要Bot権限・チャンネル設定"
-        posts=json.loads(request("https://discord.com/api/v10/channels/"+target+"/messages?limit=50",{"Authorization":"Bot "+token}))
-        if not isinstance(posts,list): raise ValueError("API error")
-        # Only explicitly allowlisted announcement authors may publish codes.
-        authors=set(os.getenv("DISCORD_TRUSTED_AUTHOR_IDS","").split(","))-{""}
-        if not authors: return [],"要公式投稿者ID設定"
-        for post in posts:
-            if post.get("author",{}).get("id") in authors:
-                rows.extend(extract_post(post["content"],post["timestamp"],"https://discord.com/channels/"+os.getenv("DISCORD_GUILD_ID","@me")+"/"+target+"/"+post["id"],now))
+        return collect_discord(target,now,state if state is not None else {})
     elif kind=="website":
         soup=BeautifulSoup(request(target),"html.parser")
         if not soup.get_text(strip=True): raise ValueError("Empty page")
@@ -235,7 +329,7 @@ def main():
     x_state=previous.get("x_state",{})
     def run(item):
         name,kind,target=item
-        state=x_state.setdefault(target,{}) if kind=="x" else {} if kind=="telegram" else None
+        state=x_state.setdefault(target,{}) if kind=="x" else {} if kind in {"telegram","discord"} else None
         if state is not None: state.pop("fetched_posts",None)
         try:
             rows,status=collect(name,kind,target,now,state)
@@ -244,11 +338,11 @@ def main():
         except Exception as exc:
             rows,status=[], "取得失敗 ("+type(exc).__name__+")"
         old=previous_sources.get(name,{})
-        last_success=now.isoformat() if status=="取得成功" else old.get("last_success")
+        last_success=now.isoformat() if status=="取得成功" or kind=="discord" and state.get("api_fetch_ok") else old.get("last_success")
         if not last_success and old.get("status")=="取得成功": last_success=old.get("checked")
         record=dict(name=name,status=status,checked=now.isoformat(),count=len(rows),last_success=last_success)
         if state is not None and "fetched_posts" in state: record["fetched_posts"]=state["fetched_posts"]
-        if kind=="telegram" and state: record.update(state)
+        if kind in {"telegram","discord"} and state: record.update(state)
         return rows,record
     with ThreadPoolExecutor(max_workers=5) as pool:
         results=list(pool.map(run,sources))
