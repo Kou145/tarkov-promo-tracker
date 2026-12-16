@@ -64,6 +64,7 @@ def collect(name, kind, target, now):
     elif kind=="x":
         token=os.getenv("X_BEARER_TOKEN")
         if not token: return [],"要API設定"
+        if os.getenv("X_API_ENABLED", "").lower() != "true": return [],"トークン設定済み・有料API停止中"
         from urllib.parse import urlencode
         headers={"Authorization":"Bearer "+token}
         user=json.loads(request("https://api.x.com/2/users/by/username/"+target,headers))["data"]["id"]
