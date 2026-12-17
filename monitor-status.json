@@ -3,37 +3,37 @@
     {
       "name": "Nikita公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "タルコフ公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "BSG公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "Arena公式X",
       "status": "トークン設定済み・有料API停止中",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "公式Telegram",
       "status": "取得成功",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
-      "last_success": "2026-12-17T00:36:56.012687+00:00",
+      "last_success": "2026-12-17T01:39:18.561994+00:00",
       "fetched_posts": 20,
       "coverage_from": "2026-12-08T14:30:07+00:00",
       "coverage_to": "2026-12-16T17:32:39+00:00",
@@ -45,9 +45,9 @@
     {
       "name": "公式Telegram ロシア語",
       "status": "取得成功",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
-      "last_success": "2026-12-17T00:36:56.012687+00:00",
+      "last_success": "2026-12-17T01:39:18.561994+00:00",
       "fetched_posts": 20,
       "coverage_from": "2026-12-03T15:01:24+00:00",
       "coverage_to": "2026-12-16T15:16:10+00:00",
@@ -59,9 +59,9 @@
     {
       "name": "Arena公式Telegram",
       "status": "取得成功",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
-      "last_success": "2026-12-17T00:36:56.012687+00:00",
+      "last_success": "2026-12-17T01:39:18.561994+00:00",
       "fetched_posts": 19,
       "coverage_from": "2026-11-18T17:57:19+00:00",
       "coverage_to": "2026-12-16T15:31:17+00:00",
@@ -73,9 +73,9 @@
     {
       "name": "公式Discord",
       "status": "取得成功・公式転送分のみ",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
-      "last_success": "2026-12-17T00:36:56.012687+00:00",
+      "last_success": "2026-12-17T01:39:18.561994+00:00",
       "fetched_posts": 1,
       "api_fetch_ok": true,
       "relay_messages_scanned": 7,
@@ -90,9 +90,9 @@
     {
       "name": "公式Twitch",
       "status": "配信情報取得成功（オフライン）・映像/チャット未確認",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
-      "last_success": "2026-12-17T00:36:56.012687+00:00",
+      "last_success": "2026-12-17T01:39:18.561994+00:00",
       "video_content_checked": false,
       "chat_checked": false,
       "api_fetch_ok": true,
@@ -106,16 +106,16 @@
     {
       "name": "公式サイト",
       "status": "取得失敗 (HTTP 403)",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
       "last_success": null
     },
     {
       "name": "公認ストリーマー",
       "status": "配信情報取得成功（公式イベント関連）・映像/チャット未確認",
-      "checked": "2026-12-17T00:36:56.012687+00:00",
+      "checked": "2026-12-17T01:39:18.561994+00:00",
       "count": 0,
-      "last_success": "2026-12-17T00:36:56.012687+00:00",
+      "last_success": "2026-12-17T01:39:18.561994+00:00",
       "video_content_checked": false,
       "chat_checked": false,
       "watchlist_size": 12,
@@ -173,7 +173,9 @@
           "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
           "status": "取得成功",
           "stream_live": true,
-          "tarkov_live": false,
+          "tarkov_live": true,
+          "stream_title": "TRYING TARKOV EVENT THING | !adv !cheeky !starforge",
+          "stream_started_at": "2026-12-16T20:44:20Z",
           "vod_metadata_count": 6,
           "vod_metadata_complete": true
         },
@@ -196,7 +198,7 @@
           "status": "取得成功",
           "stream_live": true,
           "tarkov_live": false,
-          "vod_metadata_count": 2,
+          "vod_metadata_count": 1,
           "vod_metadata_complete": true
         },
         {
@@ -205,10 +207,8 @@
           "source": "https://t.me/escapefromtarkovEN/6777",
           "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
           "status": "取得成功",
-          "stream_live": true,
-          "tarkov_live": true,
-          "stream_title": "[DROPS] GAME IS FIXED | !STARFORGE !MONSTER | LVNDMARK_tv On Socials @starforgesystems",
-          "stream_started_at": "2026-12-16T21:53:49Z",
+          "stream_live": false,
+          "tarkov_live": false,
           "vod_metadata_count": 5,
           "vod_metadata_complete": true
         },
@@ -240,8 +240,10 @@
           "source": "https://t.me/escapefromtarkovEN/6777",
           "basis": "公式イベント参加名掲載・Twitchアカウント名照合",
           "status": "取得成功",
-          "stream_live": false,
-          "tarkov_live": false,
+          "stream_live": true,
+          "tarkov_live": true,
+          "stream_title": "[DROPS] HOL DA POIN | 1440p",
+          "stream_started_at": "2026-12-17T00:52:59Z",
           "vod_metadata_count": 2,
           "vod_metadata_complete": true
         },
@@ -259,7 +261,7 @@
       ],
       "channel_count": 12,
       "live_count": 5,
-      "tarkov_live_count": 1,
+      "tarkov_live_count": 2,
       "metadata_window_complete": true,
       "candidate_count": 0,
       "unreviewed_candidate_urls": []
